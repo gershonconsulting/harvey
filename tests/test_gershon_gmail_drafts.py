@@ -71,3 +71,18 @@ def test_h01_autosend_gate_is_off_unless_enabled_and_respects_pause(monkeypatch)
     assert asyncio.run(m.autosend_gate(St(False), None, {}, log)) is None
     assert asyncio.run(m.autosend_gate(St(True), None, {"GERSHON_H01_AUTOSEND": "1"}, log)) is None
     assert "paused" in log[-1]
+
+
+def test_autosend_all_covers_follow_ups_and_replies(monkeypatch):
+    monkeypatch.delenv("GERSHON_AUTOSEND_ALL", raising=False)
+    assert g.autosend_kinds({}) == {"s1"}
+    assert g.autosend_kinds({"GERSHON_AUTOSEND_ALL": "1"}) == {"s1", "one"}
+
+
+def test_autosend_needs_the_harvey_bcc(monkeypatch):
+    import types
+    import harvey.integrations.signature as sig
+    monkeypatch.setattr(sig, "bcc_addresses", lambda cfg: ["harvey@gershonconsulting.com"])
+    assert g.bcc_ok(types.SimpleNamespace())
+    monkeypatch.setattr(sig, "bcc_addresses", lambda cfg: [])
+    assert not g.bcc_ok(types.SimpleNamespace())

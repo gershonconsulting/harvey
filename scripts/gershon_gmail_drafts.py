@@ -168,17 +168,39 @@ def make_draft_provider(cfg, env):
 
 
 AUTOSEND_PER_RUN = 2  # companies per 10-minute run, so sends are spread out
+REQUIRED_BCC = "harvey@gershonconsulting.com"
+
+
+def _flag_on(env, name):
+    v = (env.get(name) if hasattr(env, "get") else None) or os.environ.get(name, "")
+    return str(v).strip().lower() in ("1", "true", "yes")
+
+
+def autosend_kinds(env):
+    """Which emails skip Gmail Drafts. GERSHON_AUTOSEND_ALL=1 (Olivier 2026-12-01):
+    every email (H01 first emails, follow-ups and replies) is sent directly."""
+    if _flag_on(env, "GERSHON_AUTOSEND_ALL"):
+        return {"s1", "one"}
+    return {"s1"}
+
+
+def bcc_ok(cfg):
+    """Never auto-send unless every email carries the Harvey BCC."""
+    from harvey.integrations.signature import bcc_addresses
+    return REQUIRED_BCC in [a.lower() for a in bcc_addresses(cfg)]
 
 
 async def autosend_gate(st, cfg, env, log, dry=False):
     """H01 auto-send (GERSHON_H01_AUTOSEND=1 in .env): None unless every one of
     Harvey's own send guards allows sending now. Follow-ups and replies always
     stay in Gmail Drafts; only formatted H01 first emails are sent."""
-    flag = (env.get("GERSHON_H01_AUTOSEND") if hasattr(env, "get") else None) or os.environ.get("GERSHON_H01_AUTOSEND", "")
-    if str(flag).strip() not in ("1", "true", "yes"):
+    if not (_flag_on(env, "GERSHON_H01_AUTOSEND") or _flag_on(env, "GERSHON_AUTOSEND_ALL")):
         return None
     if await st.get_setting("sending_paused"):
         log.append("autosend off: Harvey sending is paused (kill switch)")
+        return None
+    if not bcc_ok(cfg):
+        log.append(f"autosend off: channels.email.bcc does not include {REQUIRED_BCC}")
         return None
     try:
         from harvey.main import in_quiet_hours
@@ -192,7 +214,9 @@ async def autosend_gate(st, cfg, env, log, dry=False):
         log.append("autosend waits: daily send limit reached")
         return None
     from harvey.integrations.gmail import GmailProvider
-    return {"provider": GmailProvider(cfg, env), "left": min(left, AUTOSEND_PER_RUN * 2)}
+    return {"provider": GmailProvider(cfg, env), "kinds": autosend_kinds(env),
+            "left": min(left, AUTOSEND_PER_RUN * 2) if not _flag_on(env, "GERSHON_AUTOSEND_ALL")
+            else min(left, AUTOSEND_PER_RUN * 4)}
 
 
 async def main(dry=False):
@@ -382,10 +406,13 @@ async def main(dry=False):
             log.append(f"would draft: {label} | {r['subject']}")
             continue
         to = ", ".join(dict.fromkeys(x["to_email"] for x in grp))
-        if bkey[0] == "s1" and autosend and autosend["left"] >= len(grp):
+        if autosend and bkey[0] in autosend.get("kinds", {"s1"}) and autosend["left"] >= len(grp):
             # Olivier 2026-11-24: an H01 first email in his format needs no approval.
             # Only reached when the CEO + 1 rule and the format checks passed (step 3).
-            res = await autosend["provider"].send_email(to, r["subject"], body)
+            # 2026-12-01 (GERSHON_AUTOSEND_ALL): follow-ups and replies are sent too,
+            # in their thread. BCC harvey@ is checked in autosend_gate.
+            res = await autosend["provider"].send_email(to, r["subject"], body,
+                                                        thread_ref=thread, in_reply_to=reply_to)
             if not res.ok:
                 log.append(f"AUTOSEND FAIL {to}: {res.error}")
                 continue
@@ -398,9 +425,11 @@ async def main(dry=False):
                     p = await st.get_prospect(x["prospect_id"])
                     if p and p.status in ("new", "queued"):
                         await st.update_prospect_status(p.id, "contacted")
-                await st.log_action("email_sent", "gershon_h01_autosend", {"to": x["to_email"], "step": 1})
+                await st.log_action("email_sent", "gershon_h01_autosend",
+                                   {"to": x["to_email"], "step": x.get("step"), "kind": x.get("kind")})
             autosend["left"] -= len(grp)
-            sent_now.append(f"- {label}: {r['subject']}")
+            step_l = "reply" if r["kind"] == "reply" else f"email {r['step']}"
+            sent_now.append(f"- {label} ({step_l}): {r['subject']}")
             continue
         res = await provider.send_email(to, r["subject"], body, thread_ref=thread, in_reply_to=reply_to)
         if not res.ok:
@@ -430,7 +459,7 @@ async def main(dry=False):
     if OLD_DONE.exists() and STATE_FILE.exists() and not dry:
         OLD_DONE.rename(OLD_DONE.with_suffix(".json.old"))
     if sent_now:
-        log.append("auto-sent H01:\n" + "\n".join(sent_now))
+        log.append("auto-sent:\n" + "\n".join(sent_now))
     log.append(f"new drafts: {len(made)} | auto-sent: {len(sent_now)} | waiting in Harvey: {len(pending)}")
     print("\n".join(log))
 
