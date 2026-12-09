@@ -69,5 +69,6 @@ def test_html_has_charts_and_design(tmp_path, monkeypatch):
     assert "Target missed" in page and "Anna Berg" in page
     assert '"horizontalBar"' in unquote(mod.chart_funnel(d))
     subj = mod.subject(d, False)
-    assert subj.startswith("❌ Harvey H01 weekly · 16–22 Nov 2026") and "2/70 companies" in subj
+    assert subj.startswith("Campaigns by Gershon.AI - Gershon Consulting - H01 weekly report - ⚠ 16–22 Nov 2026") and "2/70 companies" in subj
+    assert subj.count(" - ") == 3
     assert "Acme GmbH" in mod.render_text(d)
