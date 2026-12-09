@@ -247,7 +247,10 @@ def subject(d, ok):
             f"{k['replies'][0]} replies"]
     if d["leads"]:
         bits.append(f"{len(d['leads'])} interested")
-    return f"{'✅' if ok else '❌'} Harvey {CAMPAIGN} weekly · {week_label(d)}: " + " · ".join(bits)
+    # Email subject standard: TOOL by Gershon.AI - CLIENT - What it is about - Major elements
+    # (problems start the major elements with a warning sign).
+    major = " · ".join([week_label(d)] + bits)
+    return f"Campaigns by Gershon.AI - Gershon Consulting - {CAMPAIGN} weekly report - {'' if ok else '⚠ '}{major}"
 
 
 # ── charts (quickchart.io PNG, Chart.js v2 config) ───────────────────────────
