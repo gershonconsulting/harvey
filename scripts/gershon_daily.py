@@ -46,7 +46,7 @@ LEAD_STAGES = ("presenting", "negotiating", "ready_to_meet", "meeting_booked")
 SENDABLE = ("verified", "risky")
 
 
-# ── reading ──────────────────────────────────────────────────────────────────
+# ── reading ────────────────────────────────────────────────────────────────────────────────
 def load_env():
     env = {}
     p = ROOT / ".env"
@@ -197,7 +197,7 @@ def collect(env, now=None, probe=True):
     }
 
 
-# ── judging ──────────────────────────────────────────────────────────────────
+# ── judging ───────────────────────────────────────────────────────────────────────────────
 def problems(d):
     """What is broken, each as (headline, what it stops). Plain words, no log lines."""
     out = []
@@ -244,14 +244,19 @@ def verdict(d, probs):
 
 
 def subject(d, ok, probs):
-    bits = [f"{d['y']['companies']}/{d['target']} new companies"]
+    # Email subject standard: TOOL by Gershon.AI - CLIENT - What it is about - Major elements
+    # (problems start the major elements with a warning sign).
+    day = datetime.strptime(d["today"], "%Y-%m-%d")
+    bits = [f"{day.strftime('%b')} {day.day}", f"{d['y']['companies']}/{d['target']} new companies"]
     if d["drafts_in_gmail"]:
         bits.append(f"{d['drafts_in_gmail']} emails to review")
     if d["leads"]:
         bits.append(f"{len(d['leads'])} interested")
     if probs:
         bits.append(f"{len(probs)} problem" + ("s" if len(probs) > 1 else ""))
-    return f"{'✅' if ok and not probs else '❌'} Harvey {CAMPAIGN} daily {d['today']}: " + " · ".join(bits)
+    warn = "" if ok and not probs else "⚠ "
+    return (f"Campaigns by Gershon.AI - Gershon Consulting - {CAMPAIGN} daily report - "
+            + warn + " · ".join(bits))
 
 
 def for_you(d):
@@ -269,7 +274,7 @@ def for_you(d):
     return out
 
 
-# ── writing ──────────────────────────────────────────────────────────────────
+# ── writing ───────────────────────────────────────────────────────────────────────────────
 def esc(s):
     return html.escape(str(s or ""))
 
