@@ -91,7 +91,7 @@ def test_expired_login_is_explained_and_named_as_the_reason(tmp_path, monkeypatc
     heads = [p[0] for p in probs]
     assert "1 contact(s) have no email written" in heads
     assert any("could not be confirmed as real" in p[1] for p in probs)
-    assert mod.subject(d, ok, probs).startswith("❌ Harvey H01 daily 2026-11-14: 2/10 new companies")
+    assert mod.subject(d, ok, probs).startswith("Campaigns by Gershon.AI - Gershon Consulting - H01 daily report - ⚠ Nov 14 · 2/10 new companies")
 
 
 def test_good_day_gets_the_green_check(tmp_path, monkeypatch):
@@ -101,7 +101,7 @@ def test_good_day_gets_the_green_check(tmp_path, monkeypatch):
     probs = mod.problems(d)
     ok, line = mod.verdict(d, probs)
     assert ok and not probs and line.startswith("Target met: 12")
-    assert mod.subject(d, ok, probs).startswith("✅")
+    assert mod.subject(d, ok, probs).startswith("Campaigns by Gershon.AI - Gershon Consulting - H01 daily report - Nov") and "⚠" not in mod.subject(d, ok, probs)
 
 
 def test_html_and_text_have_no_raw_dumps(tmp_path, monkeypatch):
