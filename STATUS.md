@@ -1,6 +1,7 @@
 # STATUS - harvey (Gershon cold-email agent)
 - 2026-11-23: weekly report (scripts/gershon_weekly.py + deploy/harvey-weekly.{service,timer}, Mon 12:00 UTC) replaces harvey-daily + harvey-stats timers. Olivier: daily email made no sense.
-Updated: 2026-11-16
+Updated: 2026-12-10
+- 2026-12-10: v0.3.4 internal report subjects (daily, alerts, drafts, new lead) follow the email subject standard.
 
 ## State
 - Harvey is PAUSED on purpose and runs on a VPS (/opt/harvey). Nothing here is deployed by merge.

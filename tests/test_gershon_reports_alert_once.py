@@ -9,6 +9,9 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "gershon_reports.p
 TODAY = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+PFX = "Campaigns by Gershon.AI - Gershon Consulting - H01 alert - "
+
+
 def load_mod():
     spec = importlib.util.spec_from_file_location("gershon_reports_once", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
@@ -71,7 +74,7 @@ def test_due_logic():
 def test_waiting_alert_once_per_day_then_on_growth(tmp_path, monkeypatch):
     mod, sent = setup(tmp_path, monkeypatch, 33, {"pending_review": 30})
     mod.main()
-    assert len(sent) == 1 and sent[0].startswith("ℹ️") and "❌" not in sent[0]
+    assert len(sent) == 1 and sent[0].startswith(PFX) and "⚠" not in sent[0]
     st = json.loads(mod.STATE.read_text())
     assert (st["waiting_sent_date"], st["waiting_sent_n"]) == (TODAY, 33)
 
@@ -106,7 +109,7 @@ def test_new_day_allows_one_more(tmp_path, monkeypatch):
 def test_brain_failure_gets_red_cross(tmp_path, monkeypatch):
     mod, sent = setup(tmp_path, monkeypatch, 2, {"pending_review": 2}, brain_ok=False)
     mod.main()
-    assert len(sent) == 1 and sent[0].startswith("❌") and "brain" in sent[0]
+    assert len(sent) == 1 and sent[0].startswith(PFX + "⚠ ") and "brain" in sent[0]
 
 
 def test_info_alert_has_no_red_cross(tmp_path, monkeypatch):
@@ -118,7 +121,7 @@ def test_info_alert_has_no_red_cross(tmp_path, monkeypatch):
     con.commit()
     con.close()
     mod.main()
-    assert len(sent) == 1 and sent[0].startswith("ℹ️") and "❌" not in sent[0]
+    assert len(sent) == 1 and sent[0].startswith(PFX) and "⚠" not in sent[0]
 
 
 # The daily report moved to scripts/gershon_daily.py: see tests/test_gershon_daily.py
