@@ -153,6 +153,12 @@ def send(env, subject, text):
 LEAD_CAMPAIGN = "GC Campaign H01"
 
 
+def std_subject(what, major, warn=False):
+    """Email subject standard: TOOL by Gershon.AI - CLIENT - What it is about - Major elements."""
+    mark = "⚠ " if warn else ""
+    return f"Campaigns by Gershon.AI - Gershon Consulting - H01 {what} - {mark}{major}"
+
+
 def pending_drafts():
     """Every outbox email waiting for approval, oldest first, with who it is for."""
     return q("""SELECT o.id, o.to_email, o.subject, o.body, o.step, o.kind, o.created_at,
@@ -194,7 +200,7 @@ def send_drafts(env, drafts, label="new"):
     if not drafts:
         return False
     names = ", ".join(sorted({d[10] for d in drafts if d[10]}))[:80]
-    subject = f"ℹ️ GC Harvey: {len(drafts)} {label} draft(s) to approve" + (f" — {names}" if names else "")
+    subject = std_subject("drafts to approve", f"{len(drafts)} {label} draft(s)" + (f" · {names}" if names else ""))
     draft_env = dict(env)
     if env.get("DRAFTS_TO"):
         draft_env["REPORT_TO"] = env["DRAFTS_TO"]
@@ -244,7 +250,7 @@ def last_inbound(thread_json):
 def send_lead(env, r):
     cid, intent, stage, thread, updated, first, last, title, email, li, company, site = r
     name = f"{first} {last}".strip() or email or "Unknown"
-    subject = f"{LEAD_CAMPAIGN} — New lead: {name}" + (f", {company}" if company else "")
+    subject = std_subject("new lead", name + (f" · {company}" if company else ""))
     body = "\n".join([
         f"New lead from Harvey ({LEAD_CAMPAIGN})",
         "",
@@ -379,7 +385,7 @@ def main():
             print("no drafts waiting")
         return
     if mode == "test":
-        send(env, "✅ GC Harvey reports are connected", "Harvey can email you.\n\n" + fmt(s))
+        send(env, std_subject("reports test", "connected"), "Harvey can email you.\n\n" + fmt(s))
         return
     prev = json.loads(STATE.read_text()) if STATE.exists() else {}
     seen = set(prev.get("leads_notified", []))
@@ -453,7 +459,7 @@ def main():
         texts = [t for _, t in alerts]
         try:
             head = texts[0] if len(texts) == 1 else f"{texts[0]} (+{len(texts) - 1} more)"
-            send(env, ("❌" if failure else "ℹ️") + " Harvey H01: " + head[:90],
+            send(env, std_subject("alert", head[:90], warn=failure),
                  alert_body("\n".join(f"• {t}" for t in texts), details, s))
             if waiting_sent:
                 if state["waiting_sent_date"] != today:
