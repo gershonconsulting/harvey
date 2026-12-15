@@ -1,6 +1,6 @@
 # STATUS - harvey (Gershon cold-email agent)
 - 2026-11-23: weekly report (scripts/gershon_weekly.py + deploy/harvey-weekly.{service,timer}, Mon 12:00 UTC) replaces harvey-daily + harvey-stats timers. Olivier: daily email made no sense.
-Updated: 2026-12-10
+Updated: 2026-12-15
 - 2026-12-10: v0.3.4 internal report subjects (daily, alerts, drafts, new lead) follow the email subject standard.
 
 ## State
@@ -8,8 +8,8 @@ Updated: 2026-12-10
 - main includes PR #7 (no double sign-off on old drafts) and PR #8 (alert "N waiting" at most once per UTC day,
   red cross only for real failures).
 - Full test suite on merged main: 3021 passed, 26 skipped (local run, 2026-11-14).
-- Known baseline: the two windows-latest CI jobs fail on main too (test_unusable_html_signature_holds_sending:
-  "environment variable is longer than 32767 characters"). Not caused by #7/#8.
+- 2026-12-15: fixed the windows-latest CI failure (test_unusable_html_signature_holds_sending had a 100 KB test id,
+  longer than Windows allows in PYTEST_CURRENT_TEST). Short ids now; this stops the "Run failed: tests" emails.
 - 2026-11-15: branch nightly/2026-11-15-harvey-botcheck-guard (v0.3.1) - bot-check / error page titles
   ("Checking your browser", "404 Not Found") are never a company name. Scout wiring still to push.
 - 2026-11-16: branch nightly/2026-11-16-harvey-daily-v2 (v0.3.2) - daily report v2 (one readable email,

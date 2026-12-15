@@ -55,7 +55,9 @@ def test_html_only_signature_has_no_image_part(tmp_path):
 @pytest.mark.parametrize("bad, why", [
     (None, "not found"), ("", "empty"), ("<script>x()</script>", "scripts"),
     ('<a href="#" onclick="x()">a</a>', "scripts"), ("x" * 100_001, "KB"),
-])
+], ids=["missing", "empty", "script-tag", "onclick", "too-large"])
+# Short ids: pytest puts the test id in PYTEST_CURRENT_TEST, and a 100 KB id
+# is longer than Windows allows for an environment variable (32767 chars).
 def test_unusable_html_signature_holds_sending(tmp_path, bad, why):
     c = cfg(tmp_path, html=bad)
     with pytest.raises(SignatureError):
