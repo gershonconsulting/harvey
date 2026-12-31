@@ -1,33 +1,37 @@
 #!/usr/bin/env python3
-"""Renew Harvey's Codex login as soon as Codex is willing to.
+"""Renew Harvey's Codex login when its token runs out.
 
-Codex only rewrites auth.json when last_refresh is older than 8 days, so a
-call every 3 days never renewed it and Harvey paused itself. Run every 15 min
-(harvey-codex-renew.timer); Codex is called only once the login is >= 8 days
-old, so it is a cheap no-op otherwise."""
-import json, subprocess, sys
-from datetime import datetime, timezone
+The access token lives 10 days and Codex only rewrites auth.json at the end of
+it, whatever last_refresh says. Run every 15 min (harvey-codex-renew.timer):
+Codex is called only from 20 min before the token's expiry until it is renewed,
+so this is a free no-op the rest of the time. Exits 1 while the login is
+expired and could not be renewed."""
+import base64, json, subprocess, sys, time
 
 AUTH = "/home/harvey/.codex/auth.json"
+START_BEFORE = 20 * 60
 
 
-def age_hours(last_refresh, now=None):
-    lr = datetime.fromisoformat(last_refresh.replace("Z", "")[:26]).replace(tzinfo=timezone.utc)
-    return ((now or datetime.now(timezone.utc)) - lr).total_seconds() / 3600
+def seconds_left(auth=None, now=None):
+    """Seconds until the login's access token expires (negative = expired)."""
+    with open(auth or AUTH, encoding="utf-8") as f:
+        payload = json.load(f)["tokens"]["access_token"].split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    return float(claims["exp"]) - (time.time() if now is None else now)
 
 
 def main():
-    d = json.load(open(AUTH))
-    age = age_hours(d["last_refresh"])
-    print(f"last_refresh {d['last_refresh']} age {age:.1f}h")
-    if age < 8 * 24 + 0.05:
+    left = seconds_left()
+    print(f"login valid for {left / 3600:.1f}h")
+    if left > START_BEFORE:
         return 0
     r = subprocess.run(["codex", "-c", "cli_auth_credentials_store=file", "exec",
                         "--skip-git-repo-check", "Reply with OK only."],
                        capture_output=True, text=True, timeout=280)
     print(r.stdout[-300:], r.stderr[-300:])
-    print("after:", json.load(open(AUTH)).get("last_refresh"))
-    return 0
+    left = seconds_left()
+    print(f"after: login valid for {left / 3600:.1f}h")
+    return 0 if left > 0 else 1
 
 
 if __name__ == "__main__":

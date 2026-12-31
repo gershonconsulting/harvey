@@ -35,6 +35,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from gershon_codex_renew import seconds_left  # noqa: E402
+
 DB = ROOT / "data" / "harvey.db"
 STATE = ROOT / "data" / "gershon_alerts.json"
 
@@ -90,13 +94,11 @@ def in_gmail_drafts():
 
 
 def login_auto_renewing():
-    """Codex renews the login itself once it is 8 days old (harvey-codex-renew checks
-    every 15 min); Harvey pauses 1h before that. Not an outage, so no red alert."""
+    """Codex renews the login itself when its token runs out (harvey-codex-renew tries
+    every 15 min). Those few minutes are not an outage; past 45 min it is, so alert."""
     try:
-        lr = json.loads(open("/home/harvey/.codex/auth.json").read())["last_refresh"]
-        lr = datetime.fromisoformat(lr.replace("Z", "")[:26]).replace(tzinfo=timezone.utc)
-        age = (datetime.now(timezone.utc) - lr).total_seconds() / 3600
-        return 8 * 24 - 2 <= age <= 8 * 24 + 1
+        left = seconds_left()
+        return -45 * 60 <= left <= 5 * 60
     except Exception:
         return False
 

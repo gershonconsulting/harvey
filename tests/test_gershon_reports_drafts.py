@@ -113,12 +113,3 @@ def test_alert_counts_only_emails_really_in_gmail_drafts(tmp_path, monkeypatch):
     assert "Gmail Drafts" not in mod.alert_body("x", [], s)
     s["in_drafts"] = 1
     assert "- 1 emails waiting for you in Gmail Drafts" in mod.alert_body("x", [], s)
-
-
-def test_codex_renew_age():
-    import importlib.util as u
-    from datetime import datetime, timezone
-    spec = u.spec_from_file_location("renew", SCRIPT.parent / "gershon_codex_renew.py")
-    m = u.module_from_spec(spec); spec.loader.exec_module(m)
-    now = datetime(2026, 11, 25, 1, 20, 39, tzinfo=timezone.utc)
-    assert round(m.age_hours("2026-11-17T01:20:39.603760577Z", now)) == 192

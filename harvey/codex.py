@@ -40,7 +40,7 @@ the boundary is that the model is offered no tools.
 Credentials: each call reads the operator's file-stored Codex login afresh
 and gives the runtime an access-only copy (no refresh token). Codex can
 neither change the real login nor renew it; once the login has expired or
-is due for renewal, calls fail with an auth error until the operator's own
+is about to, calls fail with an auth error until the operator's own
 Codex use or ``codex login`` renews it. Harvey never writes the native login.
 """
 
@@ -101,11 +101,10 @@ SUGGESTED_MODEL = "gpt-5.5"
 # An access token closer than this to expiry is treated as expired: the
 # runtime can't renew it, so the call would fail part-way.
 ACCESS_TOKEN_MIN_SECONDS = 120
-# Codex renews a login whose last_refresh is older than this (measured with
-# 0.159.3: renewal attempted at 8.5 days, not at 7.5). The runtime holds no
-# refresh token, so Harvey stops using a login shortly before that point.
-CODEX_RENEWAL_AGE_SECONDS = 8 * 24 * 3600
-RENEWAL_MARGIN_SECONDS = 3600
+# The token's own expiry is the only limit. Harvey used to stop at a fixed
+# 8 days after last_refresh, but these tokens live 10 days and Codex 0.159.3
+# only renews them at the end: on 2026-12-31 an 8.05-day-old login still
+# answered through this runtime while Harvey sat paused, as in every cycle.
 
 # Feature flags that provide tools, inject instructions, or reach outside the
 # conversation. All are forced off and must read back as off.
@@ -362,22 +361,21 @@ def build_access_snapshot(native: dict, now: float | None = None) -> dict:
     The refresh token is never given to Codex, so the runtime can't rotate
     or overwrite the real login. ``last_refresh`` is kept as is: Codex
     0.159.3 sends no credentials at all without it, and renews (here: tries
-    to, and can't) a login older than CODEX_RENEWAL_AGE_SECONDS. So a login
-    that has expired or is due for renewal fails here, before anything runs,
-    with an actionable, non-retryable error: Harvey never renews a login.
+    to, and can't) one whose access token has run out. So a login that has
+    expired or is about to fails here, before anything runs, with an
+    actionable, non-retryable error: Harvey never renews a login.
     """
     tokens = native["tokens"]
     now = time.time() if now is None else now
     expiry = _jwt_expiry(tokens["access_token"])
     refreshed = _parse_timestamp(native.get("last_refresh"))
     if (expiry is None or expiry - now < ACCESS_TOKEN_MIN_SECONDS
-            or refreshed is None
-            or now - refreshed > CODEX_RENEWAL_AGE_SECONDS - RENEWAL_MARGIN_SECONDS):
+            or refreshed is None):
         raise CodexError(
-            "Your Codex login has expired or is due for renewal. Harvey never "
+            "Your Codex login has expired or is about to. Harvey never "
             "renews Codex logins itself (it gives Codex a copy without the "
-            "refresh token): use Codex once, which renews a login older than "
-            "8 days, or run 'codex login'. Harvey picks the renewed login up "
+            "refresh token): use Codex once, which renews an expired login, "
+            "or run 'codex login'. Harvey picks the renewed login up "
             "on its next call.",
             kind="auth",
         )

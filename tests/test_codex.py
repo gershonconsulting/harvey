@@ -260,11 +260,9 @@ async def test_each_call_reads_the_login_afresh(fake, native_home):
 @pytest.mark.parametrize("login", [
     {"expires_in": -3600},                     # access token expired
     {"expires_in": 30},                        # about to expire
-    {"refreshed_ago": 8 * 86400},              # Codex would try to renew it
-    {"refreshed_ago": 8 * 86400 - 1800},       # ...within the call margin
     {"last_refresh": None},                    # unknown age
     {"last_refresh": "yesterday"},
-], ids=["expired", "expiring", "renewal-due", "renewal-margin", "no-timestamp", "bad-timestamp"])
+], ids=["expired", "expiring", "no-timestamp", "bad-timestamp"])
 async def test_expired_login_fails_before_anything_runs(fake, native_home, login):
     _write_login(native_home, **login)
     with pytest.raises(hc.CodexError) as err:
@@ -274,8 +272,10 @@ async def test_expired_login_fails_before_anything_runs(fake, native_home, login
     assert fake.entries() == []
 
 
-def test_login_a_week_old_is_still_used(native_home):
-    _write_login(native_home, refreshed_ago=7 * 86400)
+@pytest.mark.parametrize("days", [7, 8, 9.9])
+def test_login_is_used_until_its_token_expires(native_home, days):
+    """Tokens live 10 days: age alone must never pause Harvey."""
+    _write_login(native_home, refreshed_ago=days * 86400, expires_in=(10 - days) * 86400)
     data = json.loads((native_home / "auth.json").read_text())
     assert hc.build_access_snapshot(data)["tokens"]["refresh_token"] == ""
 

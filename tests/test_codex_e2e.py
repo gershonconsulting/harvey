@@ -291,7 +291,7 @@ async def test_expired_login_pauses_everything_and_recovers_after_renewal(harvey
 @pytest.mark.asyncio
 async def test_renewed_login_is_picked_up_without_a_restart(harvey):
     await harvey.state.init_db()
-    _write_login(harvey.native, refreshed_ago=9 * 86400)  # due for renewal
+    _write_login(harvey.native, expires_in=-60)  # token ran out
     await _open_thread(harvey.state)
     harvey.mail.inbound = [_reply("Could you share pricing details?")]
     seen = {}
