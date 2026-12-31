@@ -1,6 +1,7 @@
 # STATUS - harvey (Gershon cold-email agent)
 - 2026-11-23: weekly report (scripts/gershon_weekly.py + deploy/harvey-weekly.{service,timer}, Mon 12:00 UTC) replaces harvey-daily + harvey-stats timers. Olivier: daily email made no sense.
 Updated: 2026-12-15
+- 2026-12-31: v0.3.5 Harvey no longer pauses 2 days in every 10: the ChatGPT/Codex login is judged by its real expiry (10 days), not a fixed 8-day age. The keeper renews it at expiry; an alert goes out only if that fails for 45 min.
 - 2026-12-10: v0.3.4 internal report subjects (daily, alerts, drafts, new lead) follow the email subject standard.
 
 ## State
