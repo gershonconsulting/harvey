@@ -1487,6 +1487,17 @@ class StateManager:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
 
+    async def find_sent_outbox(self, email: str) -> dict | None:
+        """The newest email sent to this address, or None if there is none."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT * FROM outbox WHERE LOWER(to_email) = ? AND status = 'sent' "
+                "ORDER BY sent_at DESC LIMIT 1", (_norm(email),)
+            ) as cursor:
+                row = await cursor.fetchone()
+                return dict(row) if row else None
+
     # ── Signal vocabulary (governed; user-confirmed before collection) ──
 
     async def upsert_signal_code(

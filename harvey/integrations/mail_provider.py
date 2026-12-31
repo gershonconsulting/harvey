@@ -113,6 +113,23 @@ def looks_like_bounce(from_email: str, subject: str) -> bool:
     return any(m in f for m in BOUNCE_SENDERS) or any(m in s for m in BOUNCE_SUBJECTS)
 
 
+_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def failed_recipients(msg: InboundMessage) -> list[str]:
+    """The addresses a bounce notice says it couldn't reach: its own header
+    when there is one (Gmail), else every address its text names."""
+    text = str(msg.headers.get("x-failed-recipients") or "") or msg.body or ""
+    return list(dict.fromkeys(a.lower() for a in _ADDRESS.findall(text)))
+
+
+def is_delay_notice(msg: InboundMessage) -> bool:
+    """"Still trying": the email may yet arrive, and a failure notice follows
+    if it doesn't."""
+    s = (msg.subject or "").lower()
+    return "(delay)" in s or "delivery delayed" in s
+
+
 class MailProvider(ABC):
     """A mailbox Harvey can send from and read replies out of."""
 

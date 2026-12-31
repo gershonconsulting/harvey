@@ -379,6 +379,8 @@ async def main(dry=False):
     for r in pending:
         if r["id"] in tracked or dismissed.get(r["id"]) == content_hash(r["subject"], r["body"]):
             continue
+        if r["kind"] == "sequence" and not fmt.is_confirmed(r):
+            continue  # cold email only goes to confirmed addresses, follow-ups too
         if r["kind"] == "sequence" and int(r["step"] or 1) == 1:
             if fmt.company_key(r) in unformatted:
                 continue  # not in the campaign format yet

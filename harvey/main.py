@@ -26,6 +26,10 @@ logging.basicConfig(
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+# httpx logs every request's full address at INFO, and several services take
+# their API key in it: never let those reach the log.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 logger = logging.getLogger("harvey")
 
 # Backoff for consecutive failed cycles: 60s, 120s, 240s, ... capped at 15 min

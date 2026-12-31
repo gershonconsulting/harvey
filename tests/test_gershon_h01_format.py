@@ -8,7 +8,7 @@ f = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(f)
 
 
-def row(i, fn, email, title="", status=""):
+def row(i, fn, email, title="", status="verified"):
     return {"id": i, "fn": fn, "ln": "", "to_email": email, "title": title,
             "email_status": status, "company_id": "co1", "created_at": i, "subject": "s", "body": "b"}
 
@@ -80,3 +80,16 @@ def test_old_references_line_is_refused():
 
 def test_format_asks_for_industry_reasons_and_icp_challenge():
     assert "very\n   focused industry" in f.FORMAT and "ICP in the\n   US" in f.FORMAT
+
+
+def test_unconfirmed_address_holds_the_company():
+    rows = [row("3", "Bob", "bob@example.com", "CEO"), row("4", "Cy", "cy@example.com", "Founder", "risky")]
+    assert f.choose_two(rows)[0] == []
+    assert f.missing_contacts(rows) == "an address is not confirmed"
+    third = row("5", "Dee", "dee@example.com", "Sales")
+    assert [r["fn"] for r in f.choose_two(rows + [third])[0]] == ["Bob", "Dee"]
+
+
+def test_job_word_is_not_a_person():
+    keep, _ = f.choose_two([row("3", "Bob", "bob@example.com", "CEO"), row("4", "Senior", "senior@example.com", "VP")])
+    assert keep == []

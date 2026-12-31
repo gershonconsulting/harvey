@@ -22,7 +22,8 @@ from harvey.gate import autopilot_review, do_not_contact_match, pre_send_check
 from harvey.humanize import humanize, humanizer_enabled
 from harvey.integrations.instantly import InstantlyClient
 from harvey.integrations.mail_provider import (
-    NATIVE_PROVIDERS, get_mail_provider, strip_quoted_reply,
+    NATIVE_PROVIDERS, failed_recipients, get_mail_provider, is_delay_notice,
+    strip_quoted_reply,
 )
 from harvey.models.conversation import Conversation, Message
 from harvey.state import COLLEAGUE_REPLIED, REVIEW_NEXT_REPLY_KEY, StateManager
@@ -1053,13 +1054,41 @@ class Handler:
         return complete
 
     async def _handle_bounce(self, msg):
-        """A bounce is a data bug AND a reputation threat. Fix both."""
-        outbox_item = await self.state.find_outbox_by_message_id(msg.in_reply_to)
-        prospect = None
-        if outbox_item:
-            prospect = await self.state.get_prospect(outbox_item["prospect_id"])
+        """A bounce is a data bug AND a reputation threat. Fix both.
 
+        One email can go to two people (same Message-ID), so the address the
+        notice names decides whose bounce it is. The mailbox can also be used
+        by hand: a notice about an email Harvey didn't send isn't counted.
+        """
+        if is_delay_notice(msg):
+            logger.info("Handler: delivery delayed, not a bounce yet.")
+            return
+        items = {}
+        for address in failed_recipients(msg):
+            item = await self.state.find_sent_outbox(address)
+            if item:
+                items[item["prospect_id"]] = item
+        if not items:
+            # No address named, or not one Harvey wrote to (a forward that
+            # failed): the email it answers still tells whose it is.
+            item = await self.state.find_outbox_by_message_id(msg.in_reply_to)
+            if item:
+                items[item["prospect_id"]] = item
+        if not items:
+            logger.info(
+                f"Handler: bounce notice ({msg.subject[:60]}) for an email "
+                "Harvey didn't send; not counted."
+            )
+            return
+        for item in items.values():
+            await self._record_bounce(item)
+
+    async def _record_bounce(self, outbox_item: dict):
+        """Mark one address dead and count it, once per address."""
+        prospect = await self.state.get_prospect(outbox_item["prospect_id"])
         if prospect:
+            if prospect.email_status == "invalid":
+                return  # already counted
             await self.state.update_prospect_email(
                 prospect.id, prospect.email, "invalid"
             )
@@ -1069,11 +1098,6 @@ class Handler:
             logger.warning(
                 f"Handler: BOUNCE for {prospect.email} — marked invalid, "
                 f"cancelled {cancelled} queued email(s)."
-            )
-        else:
-            logger.warning(
-                f"Handler: bounce received ({msg.subject[:60]}) but couldn't "
-                "match it to a sent email."
             )
 
         bounces = await self.state.increment_setting(BOUNCE_COUNT_KEY)

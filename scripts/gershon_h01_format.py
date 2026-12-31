@@ -97,6 +97,11 @@ TITLE_RANK = ["ceo", "chief executive", "founder", "co-founder", "managing direc
               "chief", "vp", "head", "director"]
 
 
+# Job words a page scraper can mistake for a first name ("Senior Vice President").
+NOT_NAMES = {"senior", "vice", "chief", "president", "director", "head", "manager",
+             "founder", "partner", "executive", "managing", "the", "our", "team"}
+
+
 def company_key(row):
     if row.get("company_id"):
         return "c:" + row["company_id"]
@@ -104,7 +109,14 @@ def company_key(row):
 
 
 def is_inbox(row):
-    return not (row.get("fn") or "").strip() or row["to_email"].split("@")[0].lower() in GENERIC_LOCAL
+    fn = (row.get("fn") or "").strip()
+    return not fn or fn.lower() in NOT_NAMES or row["to_email"].split("@")[0].lower() in GENERIC_LOCAL
+
+
+def is_confirmed(row):
+    """The address was confirmed by a verifier. Catch-all ("risky") and guessed
+    ones are where every bounce came from, so they are never written to."""
+    return (row.get("email_status") or "") == "verified"
 
 
 def person_rank(row):
@@ -129,8 +141,9 @@ def choose_two(rows):
     a general inbox (contact@, info@, sales@ ...). If the company has no named
     CEO-level contact plus a second named person, keep is empty: the company is
     held until those contacts are found, and nothing is written to the inbox.
+    Both addresses must be confirmed.
     """
-    ordered = sorted((r for r in rows if not is_inbox(r)), key=person_rank)
+    ordered = sorted((r for r in rows if not is_inbox(r) and is_confirmed(r)), key=person_rank)
     seen, keep = set(), []
     for r in ordered:
         addr = r["to_email"].lower()
@@ -150,6 +163,8 @@ def missing_contacts(rows):
     named = [r for r in rows if not is_inbox(r)]
     if not any(is_ceo(r) for r in named):
         return "no named CEO"
+    if not all(is_confirmed(r) for r in named):
+        return "an address is not confirmed"
     return "no +1 next to the CEO"
 
 

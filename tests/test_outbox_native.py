@@ -443,6 +443,83 @@ async def test_bounce_marks_invalid_and_kill_switch(state):
     assert await state.get_setting("sending_paused") != ""
 
 
+async def _sent(state, pid, email, message_id="", campaign="c1"):
+    oid = await state.add_outbox_item(
+        prospect_id=pid, to_email=email, subject="s", body="b",
+        send_at=_now_iso(), status="approved", campaign_id=campaign, step=1)
+    await state.update_outbox_item(oid, status="sent", message_id=message_id, sent_at=_now_iso())
+
+
+def _notice(n, failed="", subject="Delivery Status Notification (Failure)", reply_to="", body=""):
+    return InboundMessage(
+        provider_id=n, from_email="mailer-daemon@googlemail.com", subject=subject, body=body,
+        in_reply_to=reply_to, is_bounce=True,
+        headers={"x-failed-recipients": failed} if failed else {})
+
+
+async def _bounces(state):
+    return int(await state.get_setting("bounce_count") or 0)
+
+
+@pytest.mark.asyncio
+async def test_bounce_is_charged_to_the_address_that_failed(state):
+    """Two people, one email: only the one named is marked, once."""
+    ceo = await seed_prospect(state, status="contacted")
+    other = await seed_prospect(state, email="sam@acme.com", status="contacted")
+    await _sent(state, ceo, "jane@acme.com", "<m1@x>")
+    await _sent(state, other, "sam@acme.com", "<m1@x>", "c2")
+    provider = FakeProvider()
+    provider.inbound = [_notice("b1", "sam@acme.com", reply_to="<m1@x>"),
+                        _notice("b2", "sam@acme.com", reply_to="<m1@x>")]
+    await make_handler(state, provider)._run_native()
+    assert (await state.get_prospect(other)).email_status == "invalid"
+    assert (await state.get_prospect(ceo)).email_status != "invalid"
+    assert await _bounces(state) == 1
+
+
+@pytest.mark.asyncio
+async def test_notices_about_other_mail_and_delays_are_not_counted(state):
+    pid = await seed_prospect(state, status="contacted")
+    await _sent(state, pid, "jane@acme.com", "<m1@x>")
+    provider = FakeProvider()
+    provider.inbound = [
+        _notice("b1", "friend@example.net", reply_to="<by-hand@x>"),
+        _notice("b2", "jane@acme.com", subject="Delivery Status Notification (Delay)", reply_to="<m1@x>")]
+    await make_handler(state, provider)._run_native()
+    assert (await state.get_prospect(pid)).email_status != "invalid"
+    assert await _bounces(state) == 0
+
+
+@pytest.mark.asyncio
+async def test_bounce_without_headers_is_matched_by_its_text(state):
+    pid = await seed_prospect(state, status="contacted")
+    await _sent(state, pid, "jane@acme.com")
+    provider = FakeProvider()
+    provider.inbound = [_notice("b1", subject="Undeliverable: hi",
+                                body="Your message to jane@acme.com couldn't be delivered.")]
+    await make_handler(state, provider)._run_native()
+    assert (await state.get_prospect(pid)).email_status == "invalid"
+    assert await _bounces(state) == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_forward_still_counts_for_the_email_it_answers(state):
+    pid = await seed_prospect(state, status="contacted")
+    await _sent(state, pid, "jane@acme.com", "<m1@x>")
+    provider = FakeProvider()
+    provider.inbound = [_notice("b1", "office@acme.com", reply_to="<m1@x>")]
+    await make_handler(state, provider)._run_native()
+    assert await _bounces(state) == 1
+
+
+def test_request_addresses_never_reach_the_log():
+    """They can carry an API key (MillionVerifier, Hunter, ZeroBounce, Reoon)."""
+    import logging
+
+    import harvey.main  # noqa: F401
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+
+
 @pytest.mark.asyncio
 async def test_inbound_dedup(state):
     await seed_prospect(state, status="contacted")
