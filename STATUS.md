@@ -5,6 +5,7 @@ Updated: 2026-12-15
 - 2026-12-10: v0.3.4 internal report subjects (daily, alerts, drafts, new lead) follow the email subject standard.
 
 ## State
+- ✅ 2027-01-01 (Olivier: Campaign's dashboard display is the norm for "All our platforms"): raised tiles, numbers that count up, dials next to percentages. Shared file ga-dash.js, copied unchanged from gershonconsulting/campaign docs/dashboard-standard. Display only, no figure changes. ❌ Not online: needs the server update (git pull, restart).
 - Harvey is PAUSED on purpose and runs on a VPS (/opt/harvey). Nothing here is deployed by merge.
 - main includes PR #7 (no double sign-off on old drafts) and PR #8 (alert "N waiting" at most once per UTC day,
   red cross only for real failures).
